@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>즉석 미로 생성 및 탈출 게임 - 복잡도/크기 조정</title>
+    <title>즉석 미로 생성 및 탈출 게임 - 경로 토글 기능 추가</title>
     <!-- Load Tailwind CSS -->
     <script src="https://cdn.tailwindcss.com"></script>
     <style>
@@ -12,9 +12,8 @@
             transition: background-color 0.1s ease;
             cursor: pointer;
             box-sizing: border-box;
-            border: 1px solid #1f2937; /* Default wall color */
+            border: 1px solid #1f2937;
         }
-        /* Path cell - remove border for better look */
         .wall-off {
             border: none !important;
         }
@@ -22,27 +21,20 @@
         /* Maze Grid Container */
         #maze-container {
             display: inline-grid;
-            border: 2px solid #1f2937;
-            box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05);
-            margin-top: 1rem;
-            max-width: 100%;
-            overflow: auto; 
+            border: 3px solid #1f2937;
+            box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 10px 10px -5px rgba(0, 0, 0, 0.04);
+            margin: 1rem auto;
+            max-width: none; 
+            height: auto;
+            overflow: visible; 
+            transform-origin: top center;
         }
 
-        /* Start Point */
-        .start {
-            background-color: #10b981 !important; /* Emerald Green */
-        }
-        /* End Point */
-        .end {
-            background-color: #ef4444 !important; /* Red */
-        }
-        /* Path */
-        .path {
-            background-color: #3b82f6 !important; /* Blue (Removed pulsing animation for clarity) */
-        }
+        /* Colors */
+        .start { background-color: #10b981 !important; }
+        .end { background-color: #ef4444 !important; }
+        .path { background-color: #3b82f6 !important; }
 
-        /* Loading Spinner */
         .loader {
             border: 4px solid #f3f3f3;
             border-top: 4px solid #3b82f6;
@@ -57,498 +49,295 @@
             100% { transform: rotate(360deg); }
         }
 
-        /* --- Print Styles (Request 2) --- */
+        /* Print Styles */
         @media print {
-            .no-print {
-                display: none !important;
+            @page {
+                size: A4 portrait;
+                margin: 10mm;
             }
-            body {
-                background-color: white !important;
-                margin: 0;
-                padding: 0;
-            }
+            .no-print { display: none !important; }
+            body { background-color: white !important; margin: 0; padding: 0; }
+            .main-wrapper { width: 100% !important; max-width: none !important; padding: 0 !important; box-shadow: none !important; }
             #maze-container {
-                border: 1px solid black !important;
-                box-shadow: none !important;
-                margin: 1cm auto !important; /* Center on page */
+                border: 2px solid black !important;
+                margin: 0 auto !important;
+                transform: scale(var(--print-scale, 1));
+                transform-origin: top center;
                 -webkit-print-color-adjust: exact;
                 color-adjust: exact;
             }
-            /* Ensure walls are black and paths are white for economical printing */
-            .maze-cell {
-                background-color: white !important; 
-                border-color: black !important;
-                border: 1px solid black;
-            }
-            .bg-gray-900 {
-                background-color: black !important;
-            }
-            /* Keep start/end/path colors, ensuring they print correctly */
-            .start { background-color: #6ee7b7 !important; } /* Light Green */
-            .end { background-color: #fca5a5 !important; }   /* Light Red */
-            .path { background-color: #93c5fd !important; animation: none; } /* Light Blue */
+            .maze-cell { background-color: white !important; border: 1px solid black !important; }
+            .bg-gray-900 { background-color: black !important; }
         }
     </style>
 </head>
-<body class="bg-gray-50 min-h-screen p-4 sm:p-8 flex flex-col items-center font-sans">
+<body class="bg-gray-100 min-h-screen p-2 sm:p-6 flex flex-col items-center font-sans">
 
-    <div class="max-w-4xl w-full bg-white p-6 sm:p-10 rounded-xl shadow-2xl no-print-container">
-        <h1 class="text-3xl sm:text-4xl font-extrabold text-gray-900 mb-6 text-center">
-            미로 생성 및 최단 경로 찾기
+    <div class="main-wrapper w-full max-w-6xl bg-white p-4 sm:p-8 rounded-2xl shadow-xl flex flex-col items-center">
+        <h1 class="text-3xl sm:text-4xl font-black text-gray-900 mb-4 text-center">
+            미로 생성 및 경로 찾기
         </h1>
-        <p class="text-gray-600 mb-8 text-center">
-            원하는 미로의 크기를 설정하고 복잡도를 조정하여 미로를 생성해보세요.
-        </p>
-
-        <!-- Input and Control Area -->
-        <div class="no-print flex flex-col items-center justify-center gap-4 p-4 bg-gray-100 rounded-lg shadow-inner mb-8">
-            
-            <!-- Size Controls -->
-            <div class="flex flex-wrap justify-center gap-4">
-                <div class="flex items-center gap-2">
-                    <label for="width" class="text-gray-700 font-medium whitespace-nowrap">가로 크기 (홀수):</label>
-                    <input type="number" id="width" value="15" min="3" max="201" step="2"
-                           class="w-20 p-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 text-center">
+        
+        <!-- Controls Area -->
+        <div class="no-print w-full bg-gray-50 p-6 rounded-xl border border-gray-200 mb-6">
+            <div class="flex flex-wrap justify-center gap-6 mb-6">
+                <div class="flex items-center gap-3">
+                    <span class="font-bold text-gray-700">가로:</span>
+                    <input type="number" id="width" value="25" min="3" max="201" step="2"
+                           class="w-20 p-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 text-center font-mono">
                 </div>
-                <div class="flex items-center gap-2">
-                    <label for="height" class="text-gray-700 font-medium whitespace-nowrap">세로 크기 (홀수):</label>
-                    <input type="number" id="height" value="15" min="3" max="201" step="2"
-                           class="w-20 p-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 text-center">
+                <div class="flex items-center gap-3">
+                    <span class="font-bold text-gray-700">세로:</span>
+                    <input type="number" id="height" value="25" min="3" max="201" step="2"
+                           class="w-20 p-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 text-center font-mono">
                 </div>
-            </div>
-
-            <!-- Cell Size Control (Zoom/Viewport adjustment) -->
-            <div class="flex flex-wrap justify-center gap-4 border-t pt-4 mt-4 w-full">
-                <div class="flex items-center gap-2">
-                    <label for="cellSize" class="text-gray-700 font-medium whitespace-nowrap">셀 크기 (px, 화면 맞춤):</label>
-                    <input type="number" id="cellSize" value="25" min="5" max="50"
+                <div class="flex items-center gap-3">
+                    <span class="font-bold text-gray-700">셀 크기(px):</span>
+                    <input type="number" id="cellSize" value="20" min="5" max="50"
                            class="w-20 p-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 text-center"
                            onchange="updateCellSize()">
                 </div>
             </div>
 
-
-            <!-- Action Buttons -->
-            <div class="flex flex-wrap justify-center gap-4 border-t pt-4 mt-4 w-full">
-                <button id="generate-button"
-                        class="w-full sm:w-auto px-6 py-2 bg-blue-600 text-white font-semibold rounded-lg shadow-md hover:bg-blue-700 transition duration-150 ease-in-out flex items-center justify-center"
-                        onclick="generateMaze()">
-                    미로 생성
+            <div class="flex flex-wrap justify-center gap-3">
+                <button id="generate-button" onclick="generateMaze()"
+                        class="px-8 py-3 bg-blue-600 text-white font-bold rounded-xl hover:bg-blue-700 transition transform hover:scale-105 active:scale-95 shadow-lg flex items-center">
+                    새 미로 생성
                 </button>
-                <button id="solve-button"
-                        class="w-full sm:w-auto px-6 py-2 bg-purple-600 text-white font-semibold rounded-lg shadow-md hover:bg-purple-700 transition duration-150 ease-in-out disabled:opacity-50"
-                        onclick="solveMaze()" disabled>
-                    경로 찾기 (BFS)
+                <!-- Toggle Path Visibility Button -->
+                <button id="solve-button" onclick="togglePath()" disabled
+                        class="px-8 py-3 bg-emerald-600 text-white font-bold rounded-xl hover:bg-emerald-700 transition transform hover:scale-105 active:scale-95 shadow-lg disabled:opacity-50 disabled:hover:scale-100">
+                    최단 경로 보기
                 </button>
-                <button id="print-button"
-                        class="w-full sm:w-auto px-6 py-2 bg-gray-600 text-white font-semibold rounded-lg shadow-md hover:bg-gray-700 transition duration-150 ease-in-out disabled:opacity-50"
-                        onclick="printMaze()" disabled>
-                    A4 출력용 (Print)
+                <button id="print-button" onclick="printMaze()" disabled
+                        class="px-8 py-3 bg-gray-800 text-white font-bold rounded-xl hover:bg-black transition transform hover:scale-105 active:scale-95 shadow-lg disabled:opacity-50">
+                    A4 인쇄하기
                 </button>
             </div>
         </div>
 
-        <!-- Maze Output Area -->
-        <div class="flex justify-center w-full">
-            <div id="maze-container" class="transition-all duration-500">
-                <!-- Maze drawing area -->
+        <!-- Maze Container Area -->
+        <div class="w-full flex justify-center items-start overflow-hidden min-h-[400px] py-4">
+            <div id="maze-container">
+                <!-- Maze Grid -->
             </div>
         </div>
 
-        <!-- Message and Info Area -->
-        <div id="message-box" class="mt-8 p-4 bg-yellow-100 text-yellow-800 rounded-lg text-center hidden no-print">
-            <!-- Messages are displayed here -->
-        </div>
+        <!-- Messages -->
+        <div id="message-box" class="mt-6 w-full max-w-2xl p-4 rounded-xl text-center font-medium hidden no-print"></div>
 
-        <div class="mt-8 pt-6 border-t border-gray-200 text-sm text-gray-500 text-center no-print">
-            <p>미로 크기는 홀수로 입력해야 합니다. (벽 + 통로 구조를 위해)</p>
-            <p>시작: <span class="text-emerald-500 font-bold">초록색</span> (1, 1), 도착: <span class="text-red-500 font-bold">빨간색</span> (W-2, H-2), 경로: <span class="text-blue-500 font-bold">파란색</span></p>
+        <div class="mt-8 text-sm text-gray-400 no-print flex gap-6">
+            <div class="flex items-center gap-1"><div class="w-3 h-3 bg-emerald-500 rounded-full"></div> 시작</div>
+            <div class="flex items-center gap-1"><div class="w-3 h-3 bg-red-500 rounded-full"></div> 도착</div>
+            <div class="flex items-center gap-1"><div class="w-3 h-3 bg-blue-500 rounded-full"></div> 경로</div>
         </div>
     </div>
 
     <script>
-        // Global variables setup
         const mazeContainer = document.getElementById('maze-container');
         const generateButton = document.getElementById('generate-button');
         const solveButton = document.getElementById('solve-button');
         const printButton = document.getElementById('print-button');
         const messageBox = document.getElementById('message-box');
 
-        let maze = []; // Maze structure stored as a 2D array
+        let maze = [];
         let mazeWidth = 0;
         let mazeHeight = 0;
-        let CELL_SIZE = 25; // Cell size in pixels (Now dynamically controlled by user input)
+        let CELL_SIZE = 20;
+        let isPathVisible = false; // State to track path visibility
 
-        // Direction vectors (Up, Down, Left, Right)
-        const directions = [
-            [0, -2], // Up (Y: -2)
-            [0, 2],  // Down (Y: +2)
-            [-2, 0], // Left (X: -2)
-            [2, 0]   // Right (X: +2)
-        ];
+        const directions = [[0, -2], [0, 2], [-2, 0], [2, 0]];
 
-        // --- Utility Functions ---
-
-        /**
-         * Updates the message box.
-         * @param {string} message - Message to display
-         * @param {string} type - Message type ('success', 'error', 'info')
-         */
         function showMessage(message, type = 'info') {
             messageBox.textContent = message;
-            messageBox.className = 'mt-8 p-4 rounded-lg text-center no-print';
+            messageBox.className = 'mt-6 w-full max-w-2xl p-4 rounded-xl text-center font-medium no-print';
             messageBox.classList.remove('hidden');
-
-            switch (type) {
-                case 'success':
-                    messageBox.classList.add('bg-green-100', 'text-green-800');
-                    break;
-                case 'error':
-                    messageBox.classList.add('bg-red-100', 'text-red-800');
-                    break;
-                case 'info':
-                default:
-                    messageBox.classList.add('bg-yellow-100', 'text-yellow-800');
-                    break;
-            }
+            if (type === 'success') messageBox.classList.add('bg-green-50', 'text-green-700', 'border', 'border-green-200');
+            else if (type === 'error') messageBox.classList.add('bg-red-50', 'text-red-700', 'border', 'border-red-200');
+            else messageBox.classList.add('bg-blue-50', 'text-blue-700', 'border', 'border-blue-200');
         }
 
-        /**
-         * Toggles the loading state of a button.
-         * @param {HTMLElement} button - Target button
-         * @param {boolean} isLoading - Loading state
-         */
-        function toggleLoading(button, isLoading) {
+        function toggleLoading(button, isLoading, originalText) {
             button.disabled = isLoading;
-            if (isLoading) {
-                button.innerHTML = '<div class="loader mr-2"></div> 처리 중...';
-            } else {
-                if (button.id === 'generate-button') {
-                    button.textContent = '미로 생성';
-                } else if (button.id === 'solve-button') {
-                    button.textContent = '경로 찾기 (BFS)';
-                } else if (button.id === 'print-button') {
-                    button.textContent = 'A4 출력용 (Print)';
+            button.innerHTML = isLoading ? `<div class="loader mr-2"></div> 처리 중` : originalText;
+        }
+        
+        function updateCellSize() {
+            const val = parseInt(document.getElementById('cellSize').value);
+            if (!isNaN(val) && val >= 5 && val <= 50) {
+                CELL_SIZE = val;
+                if (maze.length > 0) {
+                    renderMaze();
+                    if (isPathVisible) solveMaze(true); // Re-solve silently to keep path if visible
                 }
             }
         }
-        
-        /**
-         * Handles user change on cell size input. (Request 3)
-         */
-        function updateCellSize() {
-            const cellSizeInput = document.getElementById('cellSize');
-            const newSize = parseInt(cellSizeInput.value);
-            
-            if (isNaN(newSize) || newSize < 5 || newSize > 50) {
-                console.error("Invalid cell size input. Must be between 5 and 50.");
-                cellSizeInput.value = CELL_SIZE; // Revert to current size
-                return;
-            }
-            
-            CELL_SIZE = newSize;
-            if (maze.length > 0) {
-                renderMaze(); // Re-render maze with new size immediately
-                showMessage(`미로 셀 크기가 ${CELL_SIZE}px로 조정되었습니다.`, 'info');
-            }
-        }
 
-
-        // --- Maze Rendering Function ---
-
-        /**
-         * Renders the maze to the DOM.
-         */
         function renderMaze() {
             mazeContainer.innerHTML = '';
-            // Use the current CELL_SIZE (adjusted by updateCellSize)
             mazeContainer.style.gridTemplateColumns = `repeat(${mazeWidth}, ${CELL_SIZE}px)`;
-            mazeContainer.style.gridTemplateRows = `repeat(${mazeHeight}, ${CELL_SIZE}px)`;
             
-            // Start and end points
-            const startX = 1; 
-            const startY = 1;
-            const endX = mazeWidth - 2;
-            const endY = mazeHeight - 2;
+            const startX = 1, startY = 1;
+            const endX = mazeWidth - 2, endY = mazeHeight - 2;
 
+            const fragment = document.createDocumentFragment();
             for (let y = 0; y < mazeHeight; y++) {
                 for (let x = 0; x < mazeWidth; x++) {
                     const cell = document.createElement('div');
-                    cell.id = `cell-${x}-${y}`;
-                    cell.classList.add('maze-cell');
+                    cell.className = 'maze-cell';
                     cell.style.width = `${CELL_SIZE}px`;
                     cell.style.height = `${CELL_SIZE}px`;
 
-                    // Style based on maze structure
-                    if (maze[y][x] === 1) {
-                        cell.classList.add('bg-gray-900'); // Wall
-                    } else {
-                        cell.classList.add('bg-gray-50', 'wall-off'); // Path
-                    }
+                    if (maze[y][x] === 1) cell.classList.add('bg-gray-900');
+                    else cell.classList.add('bg-gray-50', 'wall-off');
 
-                    // Mark start (1, 1) and end (W-2, H-2)
-                    if (x === startX && y === startY) {
-                        cell.classList.add('start', 'wall-off');
-                    } else if (x === endX && y === endY) {
-                        cell.classList.add('end', 'wall-off');
-                    }
+                    if (x === startX && y === startY) cell.classList.add('start', 'wall-off');
+                    else if (x === endX && y === endY) cell.classList.add('end', 'wall-off');
 
-                    mazeContainer.appendChild(cell);
+                    cell.id = `cell-${x}-${y}`;
+                    fragment.appendChild(cell);
                 }
+            }
+            mazeContainer.appendChild(fragment);
+            fitMazeToScreen();
+        }
+
+        function fitMazeToScreen() {
+            const parent = mazeContainer.parentElement;
+            const parentWidth = parent.clientWidth - 40;
+            const actualWidth = mazeWidth * CELL_SIZE;
+            
+            if (actualWidth > parentWidth) {
+                const scale = parentWidth / actualWidth;
+                mazeContainer.style.transform = `scale(${scale})`;
+                mazeContainer.style.marginBottom = `-${actualWidth * (1 - scale)}px`;
+            } else {
+                mazeContainer.style.transform = 'scale(1)';
+                mazeContainer.style.marginBottom = '0';
             }
         }
 
-        /**
-         * Clears path highlights.
-         */
         function clearPath() {
-            document.querySelectorAll('.path').forEach(cell => {
-                cell.classList.remove('path');
-            });
-        }
-
-        // --- Maze Generation (Iterative DFS) ---
-
-        /**
-         * Initializes the maze array.
-         */
-        function initializeMaze() {
-            // Initialize all cells as walls (1)
-            maze = Array.from({ length: mazeHeight }, () => Array(mazeWidth).fill(1)); 
+            document.querySelectorAll('.path').forEach(c => c.classList.remove('path'));
         }
 
         /**
-         * Generates the maze using Iterative DFS (non-recursive) to avoid stack overflow.
-         * @param {number} startX - starting X coordinate
-         * @param {number} startY - starting Y coordinate
+         * Logic to toggle path display
          */
+        async function togglePath() {
+            if (isPathVisible) {
+                clearPath();
+                isPathVisible = false;
+                solveButton.textContent = '최단 경로 보기';
+                showMessage('경로가 숨겨졌습니다.', 'info');
+            } else {
+                await solveMaze();
+            }
+        }
+
         function generateMazeIterative(startX, startY) {
-            // Stack stores coordinates of the cells to visit
+            maze = Array.from({ length: mazeHeight }, () => Array(mazeWidth).fill(1));
             const stack = [[startX, startY]];
-            maze[startY][startX] = 0; // Start cell is a path
+            maze[startY][startX] = 0;
 
             while (stack.length > 0) {
-                // Get the current cell (not popping yet, we may need to push more neighbors)
-                const [x, y] = stack[stack.length - 1]; 
-                
-                // Find unvisited neighbors (path cells, distance 2 away)
-                const unvisitedNeighbors = [];
-                // Use a temporary copy of directions to ensure randomness for the next step
-                const shuffledDirections = [...directions].sort(() => Math.random() - 0.5); 
-
-                for (const [dx, dy] of shuffledDirections) {
-                    const nx = x + dx;
-                    const ny = y + dy;
-
-                    // Check bounds and if the cell is currently a wall (unvisited path cell)
-                    if (nx >= 0 && nx < mazeWidth && ny >= 0 && ny < mazeHeight && maze[ny][nx] === 1) {
-                        unvisitedNeighbors.push([nx, ny, dx, dy]); // x, y, wall_dx, wall_dy
+                const [x, y] = stack[stack.length - 1];
+                const neighbors = [];
+                for (const [dx, dy] of directions) {
+                    const nx = x + dx, ny = y + dy;
+                    if (nx > 0 && nx < mazeWidth - 1 && ny > 0 && ny < mazeHeight - 1 && maze[ny][nx] === 1) {
+                        neighbors.push([nx, ny, dx, dy]);
                     }
                 }
 
-                if (unvisitedNeighbors.length > 0) {
-                    // Choose a random unvisited neighbor
-                    const randomIndex = Math.floor(Math.random() * unvisitedNeighbors.length);
-                    const [nx, ny, dx, dy] = unvisitedNeighbors[randomIndex];
-
-                    // 1. Carve the wall (middle cell)
-                    const wx = x + dx / 2;
-                    const wy = y + dy / 2;
-                    maze[wy][wx] = 0;
-
-                    // 2. Mark the new cell as path and push to stack (DFS move)
+                if (neighbors.length > 0) {
+                    const [nx, ny, dx, dy] = neighbors[Math.floor(Math.random() * neighbors.length)];
+                    maze[y + dy / 2][x + dx / 2] = 0;
                     maze[ny][nx] = 0;
                     stack.push([nx, ny]);
                 } else {
-                    // Dead end, backtrack by popping the current cell
                     stack.pop();
                 }
             }
         }
 
-        /**
-         * Augments maze complexity by randomly breaking internal walls to introduce loops/branching.
-         * @param {number} percentage - Probability (0 to 1) of breaking an internal wall.
-         */
-        function augmentMazeComplexity(percentage) {
-            // Iterate over the grid, excluding the outer perimeter
-            for (let y = 1; y < mazeHeight - 1; y++) {
-                for (let x = 1; x < mazeWidth - 1; x++) {
-                    // Only consider walls that are not part of the initial path
-                    if (maze[y][x] === 1) {
-                        // Check probability
-                        if (Math.random() < percentage) {
-                            maze[y][x] = 0; // Break the wall (create a loop)
-                        }
-                    }
-                }
-            }
-        }
-
-        // --- Maze Solver (BFS Algorithm) ---
-
-        /**
-         * Finds the shortest path using BFS.
-         * @returns {Array<Array<number>> | null} - Shortest path (array of coordinates) or null
-         */
         function findShortestPathBFS() {
-            // Start/End coordinates
-            const startX = 1;
-            const startY = 1;
-            const endX = mazeWidth - 2;
-            const endY = mazeHeight - 2;
-
-            // Queue stores the path array: [[[x0, y0]], [[x1, y1], [x2, y2]], ...]
-            const queue = [[[startX, startY]]]; 
-            const visited = new Set();
-            visited.add(`${startX},${startY}`);
+            const start = [1, 1], end = [mazeWidth - 2, mazeHeight - 2];
+            const queue = [[start, []]];
+            const visited = new Set(['1,1']);
 
             while (queue.length > 0) {
-                const currentPath = queue.shift();
-                const [x, y] = currentPath[currentPath.length - 1];
+                const [[x, y], path] = queue.shift();
+                if (x === end[0] && y === end[1]) return path;
 
-                if (x === endX && y === endY) {
-                    return currentPath; // Reached the end!
-                }
-
-                // 4 directions (Up, Down, Left, Right) - Fixed order ensures deterministic path for a given maze
-                const neighbors = [
-                    [0, -1], [0, 1], [-1, 0], [1, 0]
-                ];
-
-                for (const [dx, dy] of neighbors) {
-                    const nx = x + dx;
-                    const ny = y + dy;
-                    const key = `${nx},${ny}`;
-
-                    // Boundary check, path check (0), and visited check
-                    if (nx >= 0 && nx < mazeWidth && ny >= 0 && ny < mazeHeight && maze[ny][nx] === 0 && !visited.has(key)) {
-                        visited.add(key);
-                        const newPath = [...currentPath, [nx, ny]];
-                        queue.push(newPath);
+                for (const [dx, dy] of [[0,1],[0,-1],[1,0],[-1,0]]) {
+                    const nx = x + dx, ny = y + dy;
+                    if (nx >= 0 && nx < mazeWidth && ny >= 0 && ny < mazeHeight && maze[ny][nx] === 0 && !visited.has(`${nx},${ny}`)) {
+                        visited.add(`${nx},${ny}`);
+                        queue.push([[nx, ny], [...path, [nx, ny]]]);
                     }
                 }
             }
-
-            return null; // Path not found
-        }
-        
-        /**
-         * Handles the print action. (Request 2)
-         */
-        function printMaze() {
-            if (!maze || maze.length === 0) {
-                showMessage('먼저 미로를 생성해야 출력할 수 있습니다.', 'error');
-                return;
-            }
-            
-            // 인쇄 명령 실행
-            window.print();
-            
-            // 인쇄 대화 상자가 나타나지 않을 경우를 대비한 안내 메시지 추가
-            showMessage('인쇄 대화 상자를 여는 명령을 실행했습니다. 브라우저의 팝업 차단 설정이나 화면 뒤에 창이 숨겨져 있는지 확인해 보세요.', 'info');
+            return null;
         }
 
-
-        // --- Main Handler ---
-
-        /**
-         * "Generate Maze" button click handler
-         */
         async function generateMaze() {
-            // Get input values and validate
-            let width = parseInt(document.getElementById('width').value);
-            let height = parseInt(document.getElementById('height').value);
+            let w = parseInt(document.getElementById('width').value);
+            let h = parseInt(document.getElementById('height').value);
+            if (w % 2 === 0) w++; if (h % 2 === 0) h++;
+            document.getElementById('width').value = w;
+            document.getElementById('height').value = h;
             
-            // Get current CELL_SIZE (Request 3)
-            updateCellSize(); 
+            mazeWidth = w; mazeHeight = h;
+            toggleLoading(generateButton, true, '');
+            solveButton.disabled = printButton.disabled = true;
+            isPathVisible = false;
+            solveButton.textContent = '최단 경로 보기';
+            clearPath();
 
-            if (isNaN(width) || isNaN(height) || width < 3 || height < 3) {
-                showMessage('가로/세로 크기는 3 이상의 숫자를 입력해야 합니다.', 'error');
-                return;
-            }
-            // Odd number enforcement
-            if (width % 2 === 0) { width += 1; document.getElementById('width').value = width; }
-            if (height % 2 === 0) { height += 1; document.getElementById('height').value = height; }
-            
-            // Size limit check (Request 1: up to 201)
-            if (width > 201 || height > 201) {
-                showMessage('크기는 201 이하로 설정해 주세요. 너무 크면 생성 시간이 길어집니다.', 'error');
-                return;
-            }
-
-            mazeWidth = width;
-            mazeHeight = height;
-
-            toggleLoading(generateButton, true);
-            solveButton.disabled = true;
-            printButton.disabled = true;
-            clearPath(); // Clear existing path
-            showMessage('미로를 생성 중입니다. 잠시만 기다려 주세요...', 'info');
-
-            // Small delay to prevent UI freeze
-            await new Promise(resolve => setTimeout(resolve, 10)); 
-
-            initializeMaze();
-            // Start DFS generation from (1, 1) path cell using the iterative version
+            await new Promise(r => setTimeout(r, 50));
             generateMazeIterative(1, 1);
-
-            // 경로의 다양성을 줄이기 위해 루프 생성 기능을 주석 처리했습니다.
-            // augmentMazeComplexity(0.05); 
-            
             renderMaze();
 
-            toggleLoading(generateButton, false);
-            solveButton.disabled = false;
-            printButton.disabled = false;
-            showMessage(`새로운 미로 (가로: ${mazeWidth}, 세로: ${mazeHeight}, 복잡도: 낮음) 가 생성되었습니다.`, 'success');
+            toggleLoading(generateButton, false, '새 미로 생성');
+            solveButton.disabled = printButton.disabled = false;
+            showMessage('새로운 미로가 생성되었습니다.', 'success');
         }
 
         /**
-         * "Solve Maze" button click handler
+         * Handles calculation and display of path
+         * @param {boolean} silent - If true, doesn't update message/button text
          */
-        async function solveMaze() {
-            if (!maze || maze.length === 0) {
-                showMessage('먼저 미로를 생성해야 합니다.', 'error');
-                return;
-            }
-
-            toggleLoading(solveButton, true);
-            clearPath(); // Clear existing path
-            showMessage('최단 경로를 찾는 중입니다...', 'info');
-
-            // Small delay to prevent UI freeze
-            await new Promise(resolve => setTimeout(resolve, 10)); 
-
-            const shortestPath = findShortestPathBFS();
-
-            if (shortestPath) {
-                // Highlight the path (excluding start/end to keep colors intact)
-                for (let i = 0; i < shortestPath.length; i++) {
-                    const [x, y] = shortestPath[i];
-                    const cell = document.getElementById(`cell-${x}-${y}`);
-                    if (cell) {
-                        // Only add 'path' class to intermediate cells
-                        if (i > 0 && i < shortestPath.length - 1) { 
-                            cell.classList.add('path');
-                        }
+        async function solveMaze(silent = false) {
+            if (!silent) toggleLoading(solveButton, true, '');
+            clearPath();
+            await new Promise(r => setTimeout(r, 50));
+            const path = findShortestPathBFS();
+            if (path) {
+                path.forEach(([x, y]) => {
+                    if (!(x === mazeWidth - 2 && y === mazeHeight - 2)) {
+                        document.getElementById(`cell-${x}-${y}`).classList.add('path');
                     }
+                });
+                if (!silent) {
+                    isPathVisible = true;
+                    solveButton.textContent = '최단 경로 숨기기';
+                    showMessage('탈출 경로를 찾았습니다!', 'success');
                 }
-                showMessage(`최단 경로를 찾았습니다! 총 ${shortestPath.length - 1} 걸음이 필요합니다.`, 'success');
-            } else {
-                showMessage('죄송합니다. 경로를 찾을 수 없습니다.', 'error');
             }
-
-            toggleLoading(solveButton, false);
+            if (!silent) toggleLoading(solveButton, false, '최단 경로 숨기기');
         }
 
-        // Generate maze on initial load
-        window.onload = () => {
-            // Initialize CELL_SIZE from input value
-            CELL_SIZE = parseInt(document.getElementById('cellSize').value) || 25;
-            generateMaze();
-        };
+        function printMaze() {
+            const a4WidthPx = 700;
+            const actualWidth = mazeWidth * CELL_SIZE;
+            const scale = actualWidth > a4WidthPx ? a4WidthPx / actualWidth : 1;
+            document.documentElement.style.setProperty('--print-scale', scale);
+            window.print();
+        }
 
+        window.onload = generateMaze;
+        window.onresize = fitMazeToScreen;
     </script>
 </body>
 </html>
